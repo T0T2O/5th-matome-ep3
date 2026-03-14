@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no">
+    <title>算数探偵アーキテクトⅢ：THE FINAL CORE</title>
+    <style>
+        :root { --core-red: #ff0055; --core-gold: #ffcc00; --core-cyan: #00f2ff; --bg: #030303; }
+        body { font-family: sans-serif; background: var(--bg); color: #eee; margin: 0; overflow: hidden; }
+        .container { max-width: 500px; margin: 0 auto; padding: 20px; text-align: center; height: 100vh; display: flex; flex-direction: column; }
+        
+        .progress-container { background: #111; height: 10px; border-radius: 5px; margin: 15px 0; overflow: hidden; border: 1px solid #333; }
+        #progress-bar { width: 0%; height: 100%; background: linear-gradient(90deg, var(--core-red), var(--core-cyan)); transition: 0.5s; }
+        
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+        .card { background: #0a0a0a; padding: 15px; border-radius: 12px; border: 1px solid #222; cursor: pointer; }
+        .card.done { border-color: var(--core-cyan); opacity: 0.5; pointer-events: none; }
+        
+        .q-box { background: rgba(255,255,255,0.03); padding: 20px; border-radius: 15px; border: 1px solid #333; margin: 20px 0; text-align: left; line-height: 1.6; position: relative;}
+        .opt-btn { width: 100%; padding: 16px; margin: 8px 0; border-radius: 10px; border: 1px solid #444; background: #111; color: white; cursor: pointer; text-align: left; }
+        .opt-btn:disabled { opacity: 0.4; }
+
+        /* ボスルーム */
+        #boss-room { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 500; flex-direction: column; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box;}
+        .input-ui { width: 100%; max-width: 320px; background: #111; padding: 20px; border-radius: 15px; border: 1px solid var(--core-red); }
+        input[type="number"] { width: 80%; padding: 10px; font-size: 1.2rem; background: #000; color: #fff; border: 1px solid var(--core-cyan); text-align: center; border-radius: 8px; }
+        .mini-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 10px; }
+        .mini-btn { padding: 10px; background: #222; border: 1px solid #444; color: #fff; border-radius: 5px; cursor: pointer; }
+        .mini-btn.selected { background: var(--core-cyan); color: #000; border-color: #fff; }
+
+        /* じわっと浮かぶ演出 */
+        #confirm-overlay { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); flex-direction: column; align-items: center; justify-content: center; animation: fadeIn 2s forwards; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .ghost-text { font-size: 1.1rem; color: var(--core-gold); margin-bottom: 20px; text-shadow: 0 0 10px var(--core-gold); }
+
+        /* 最終演出 */
+        #celebration { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 1000; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; }
+        .firework { position: absolute; width: 4px; height: 4px; border-radius: 50%; pointer-events: none; }
+        @keyframes fire { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(60) translate(var(--x), var(--y)); opacity: 0; } }
+        .grand-title { font-size: 2.8rem; font-weight: 900; color: var(--core-gold); text-shadow: 0 0 30px var(--core-gold); text-align: center; z-index: 1001; animation: pulse 2s infinite; }
+        @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+    </style>
+</head>
+<body>
+
+<div class="container" id="main-view">
+    <h1 style="color:var(--core-red); margin:0;">ARCHITECT Ⅲ</h1>
+    <div id="stat" style="font-size:0.8rem;">解析率: <span id="prog-txt">0</span>% / スコア: <span id="score-txt">0</span></div>
+    <div class="progress-container"><div id="progress-bar"></div></div>
+    <div id="menu-area"><div class="grid" id="area-grid"></div></div>
+    <div id="quiz-area" style="display:none;">
+        <div class="q-box" id="q-text"></div>
+        <div id="options-box"></div>
+        <div id="feedback-txt" style="margin-top:10px; font-weight:bold; font-size:0.8rem; min-height: 1.2em;"></div>
+        <button id="next-btn" style="display:none; width:100%; padding:18px; margin-top:10px; background:var(--core-cyan); border:none; border-radius:12px; font-weight:bold; color:#000;" onclick="nextStep()">NEXT PHASE ⮕</button>
+    </div>
+</div>
+
+<div id="boss-room">
+    <h2 style="color:var(--core-red); text-shadow: 0 0 10px red;">⚠ FINAL CORE PUZZLE</h2>
+    <div class="q-box" style="border-color: var(--core-red); font-size: 0.9rem;">
+        1辺10cmの正方形を底面とする容器に、水が5cm入っています。そこに底面20c㎡、高さ10cmの重りを入れたら、水位は…
+    </div>
+    
+    <div class="input-ui" id="boss-ui">
+        <div id="step1">
+            <p style="font-size:0.8rem;">①数値を入力せよ（小数第二位まで）</p>
+            <input type="number" id="ans-num" step="0.01" placeholder="0.00">
+            <button class="opt-btn" style="text-align:center; margin-top:10px;" onclick="toStep2()">次へ</button>
+        </div>
+        <div id="step2" style="display:none;">
+            <p style="font-size:0.8rem;">②単位を選択せよ</p>
+            <div class="mini-grid">
+                <button class="mini-btn" onclick="selUnit('cm', this)">cm</button>
+                <button class="mini-btn" onclick="selUnit('c㎥', this)">c㎥</button>
+                <button class="mini-btn" onclick="selUnit('c㎡', this)">c㎡</button>
+                <button class="mini-btn" onclick="selUnit('L', this)">L</button>
+            </div>
+        </div>
+        <div id="step3" style="display:none;">
+            <p style="font-size:0.8rem;">③増減を選択せよ</p>
+            <div class="mini-grid">
+                <button class="mini-btn" onclick="selType('上がる', this)">上がる</button>
+                <button class="mini-btn" onclick="selType('下がる', this)">下がる</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="confirm-overlay">
+        <div class="ghost-text">この回答で本当に良いですか…？</div>
+        <div class="mini-grid" style="width:200px;">
+            <button class="mini-btn" style="background:var(--core-red);" onclick="checkFinal(true)">YES</button>
+            <button class="mini-btn" onclick="checkFinal(false)">NO</button>
+        </div>
+    </div>
+    
+    <div id="boss-msg" style="margin-top:20px; font-weight:bold; color:var(--core-red);"></div>
+</div>
+
+<div id="celebration">
+    <div class="grand-title">GRAND<br>ARCHITECT</div>
+    <button onclick="location.reload()" style="z-index:1001; margin-top:30px; padding:15px 40px; border-radius:30px; border:none; background:var(--core-gold); font-weight:bold; cursor:pointer;">SYSTEM REBOOT</button>
+</div>
+
+<script>
+    /* ゲームデータは前回と同じ（略） */
+    const gameData = {
+        area1: { title: "極限・面積", icon: "📐", qs: [
+            {q:"三角形の面積30c㎡、底辺12cm。高さは何cm？", a:["5cm","2.5cm","10cm"], c:0, e:"30×2÷12 = 5cmだ！"},
+            {q:"上底と下底を入れかえても、台形の面積は変わらない？", a:["正しい","間違い"], c:0, e:"足し算の順序が変わるだけ。"},
+            {q:"底辺4cm、高さ5cmの平行四辺形を対角線で2つに分けた面積は？", a:["10c㎡","20c㎡","5c㎡"], c:0, e:"平行四辺形の半分は三角形と同じ！"},
+            {q:"一辺10cmの正方形にぴったり入る円の直径は？", a:["10cm","5cm","31.4cm"], c:0, e:"正方形の一辺＝円の直径。"},
+            {q:"ひし形の対角線が両方2倍になると面積は何倍？", a:["4倍","2倍","8倍"], c:0, e:"2×2 = 4倍になるよ！"}
+        ]},
+        area2: { title: "精密・体積", icon: "🧊", qs: [
+            {q:"1立方メートル(1㎥)は、何立方センチメートル(c㎥)？", a:["1,000,000c㎥","10,000c㎥","1,000c㎥"], c:0, e:"100×100×100だ。"},
+            {q:"底面1辺5cm、高さ10cmの直方体の体積は？", a:["250c㎥","50c㎥","500c㎥"], c:0, e:"5×5×10 = 250。"},
+            {q:"体積500c㎥、底面積50c㎡の直方体。高さは？", a:["10cm","5cm","20cm"], c:0, e:"500÷50 = 10cm。"},
+            {q:"立方体の1辺を3倍にすると、体積は何倍？", a:["27倍","3倍","9倍"], c:0, e:"3×3×3 = 27倍。"},
+            {q:"入れ物の内側を測って出す体積を何という？", a:["容積","表面積","面積"], c:0, e:"中に入る量は『容積』！"}
+        ]},
+        area3: { title: "深淵・割合", icon: "📈", qs: [
+            {q:"120人の8割の、さらに半分は何人？", a:["48人","60人","96人"], c:0, e:"120×0.8÷2 = 48人。"},
+            {q:"1500円が1800円になった。何％増えた？", a:["20%増","30%増","120%増"], c:0, e:"300÷1500 = 0.2(20%)だ。"},
+            {q:"0.25を分数で表すと？", a:["1/4","1/25","1/5"], c:0, e:"25/100 を約分して 1/4！"},
+            {q:"0.1%を小数で表すと？", a:["0.001","0.01","0.1"], c:0, e:"1%が0.01、そのさらに10分の1。"},
+            {q:"定価の3割引きは、定価の何倍？", a:["0.7倍","0.3倍","1.3倍"], c:0, e:"1 - 0.3 = 0.7倍だね。"}
+        ]},
+        area4: { title: "思考・単位量", icon: "⏱️", qs: [
+            {q:"分速600mの自転車。秒速は？", a:["10m","60m","100m"], c:0, e:"600÷60 = 10m。"},
+            {q:"1Lで12km走る車。30km走るには何L必要？", a:["2.5L","3.6L","25L"], c:0, e:"30÷12 = 2.5L。"},
+            {q:"人口2万人、面積50k㎡。人口密度は？", a:["400人/k㎡","250人/k㎡","40人/k㎡"], c:0, e:"20000÷50 = 400。"},
+            {q:"平均点80点の4人と90点の2人。全員の平均は？", a:["約83.3点","85点","82.5点"], c:0, e:"(320+180)÷6 = 83.3..."},
+            {q:"時速60kmで20分進むと、何km進む？", a:["20km","12km","3km"], c:0, e:"20分は1/3時間。60÷3 = 20km！"}
+        ]}
+    };
+
+    let activeArea=null, qIdx=0, totalScore=0, completedCount=0;
+    const areaKeys=['area1','area2','area3','area4'];
+
+    let finalAns = { num: "", unit: "", type: "" };
+
+    function shuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
+    function initMenu() {
+        const grid = document.getElementById('area-grid');
+        grid.innerHTML = "";
+        areaKeys.forEach(key => {
+            const div = document.createElement('div');
+            div.className = `card ${gameData[key].done?'done':''}`;
+            div.innerHTML = `<div style="font-size:1.5rem">${gameData[key].icon}</div><b style="font-size:0.75rem">${gameData[key].title}</b>`;
+            if(!gameData[key].done) div.onclick = () => startArea(key);
+            grid.appendChild(div);
+        });
+    }
+    function startArea(key) { activeArea=key; qIdx=0; shuffle(gameData[activeArea].qs); document.getElementById('menu-area').style.display='none'; document.getElementById('quiz-area').style.display='block'; loadQuestion(); }
+    function loadQuestion() {
+        const qData = gameData[activeArea].qs[qIdx];
+        document.getElementById('q-text').innerText = `[${gameData[activeArea].title}]\n${qData.q}`;
+        const box = document.getElementById('options-box'); box.innerHTML = "";
+        let idxs = qData.a.map((_, i) => i); shuffle(idxs);
+        idxs.forEach(i => {
+            const b = document.createElement('button'); b.className="opt-btn"; b.innerText=qData.a[i]; b.onclick=()=>checkAnswer(i); box.appendChild(b);
+        });
+        document.getElementById('feedback-txt').innerText = ""; document.getElementById('next-btn').style.display='none';
+    }
+    function checkAnswer(i) {
+        const qData = gameData[activeArea].qs[qIdx];
+        document.querySelectorAll('#options-box .opt-btn').forEach(b=>b.disabled=true);
+        if(i === qData.c) { document.getElementById('feedback-txt').style.color="var(--core-cyan)"; document.getElementById('feedback-txt').innerText="✔ 正解"; totalScore+=100; }
+        else { document.getElementById('feedback-txt').style.color="var(--core-red)"; document.getElementById('feedback-txt').innerText="✖ 警告"; }
+        completedCount++; updateProgress(); document.getElementById('next-btn').style.display='block';
+    }
+    function updateProgress() {
+        const p = Math.floor((completedCount / 20) * 100);
+        document.getElementById('progress-bar').style.width = p + "%";
+        document.getElementById('prog-txt').innerText = p; document.getElementById('score-txt').innerText = totalScore;
+        if (completedCount === 20) { setTimeout(() => { if(totalScore===2000) showBoss(); else triggerEnd(false); }, 800); }
+    }
+    function nextStep() { qIdx++; if(qIdx < 5) loadQuestion(); else { gameData[activeArea].done = true; document.getElementById('menu-area').style.display='block'; document.getElementById('quiz-area').style.display='none'; initMenu(); } }
+
+    /* ボスルーム ロジック */
+    function showBoss() { document.getElementById('main-view').style.display='none'; document.getElementById('boss-room').style.display='flex'; }
+    function toStep2() { 
+        finalAns.num = document.getElementById('ans-num').value;
+        if(!finalAns.num) return;
+        document.getElementById('step1').style.display='none'; document.getElementById('step2').style.display='block'; 
+    }
+    function selUnit(u, btn) { 
+        finalAns.unit = u; 
+        document.querySelectorAll('#step2 .mini-btn').forEach(b=>b.classList.remove('selected'));
+        btn.classList.add('selected');
+        setTimeout(()=> { document.getElementById('step2').style.display='none'; document.getElementById('step3').style.display='block'; }, 400);
+    }
+    function selType(t, btn) { 
+        finalAns.type = t; 
+        document.querySelectorAll('#step3 .mini-btn').forEach(b=>b.classList.remove('selected'));
+        btn.classList.add('selected');
+        setTimeout(()=> { document.getElementById('confirm-overlay').style.display='flex'; }, 400);
+    }
+
+    function checkFinal(isYes) {
+        if(!isYes) {
+            // やり直し
+            document.getElementById('confirm-overlay').style.display='none';
+            document.getElementById('step3').style.display='none';
+            document.getElementById('step1').style.display='block';
+            document.getElementById('ans-num').value = "";
+            return;
+        }
+        // 判定判定 (正解は 1.25 cm 上がる)
+        if(parseFloat(finalAns.num) === 1.25 && finalAns.unit === 'cm' && finalAns.type === '上がる') {
+            triggerEnd(true);
+        } else {
+            document.getElementById('confirm-overlay').style.display='none';
+            document.getElementById('boss-msg').innerText = "ERROR: 計算または論理が違います。";
+            setTimeout(()=>location.reload(), 2000);
+        }
+    }
+
+    function triggerEnd(isPerfect) {
+        document.getElementById('boss-room').style.display = 'none';
+        document.getElementById('main-view').style.display = 'none';
+        const cel = document.getElementById('celebration');
+        cel.style.display = 'flex';
+        const title = cel.querySelector('.grand-title');
+        if(isPerfect) { title.innerHTML = "GRAND<br>ARCHITECT"; setInterval(makeFirework, 150); }
+        else { title.innerHTML = "MISSION<br>COMPLETE"; setInterval(makeFirework, 600); }
+    }
+    function makeFirework() {
+        const cel = document.getElementById('celebration');
+        const x = Math.random() * window.innerWidth;
+        const y = Math.random() * window.innerHeight;
+        const colors = [ '#00f2ff', '#ff0055', '#ffcc00', '#ffffff' ];
+        for(let i=0; i<35; i++) {
+            const p = document.createElement('div'); p.className = 'firework';
+            p.style.backgroundColor = colors[Math.floor(Math.random()*4)];
+            p.style.left = x + 'px'; p.style.top = y + 'px';
+            const a = Math.random() * Math.PI * 2; const d = 50 + Math.random() * 250;
+            p.style.setProperty('--x', Math.cos(a) * d + 'px'); p.style.setProperty('--y', Math.sin(a) * d + 'px');
+            p.style.animation = `fire ${0.5 + Math.random()}s forwards ease-out`;
+            cel.appendChild(p); setTimeout(() => p.remove(), 1000);
+        }
+    }
+    initMenu();
+</script>
+</body>
+</html>
